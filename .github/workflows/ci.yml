@@ -29,7 +29,8 @@ jobs:
           sed "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env.example > .env
           pnpm start > server.log 2>&1 &
           timeout 60 sh -c 'until curl -sf http://localhost:3000/; do sleep 1; done'
-          docker compose wait createbucket
+          # Not `docker compose wait`: older versions fail if it already finished.
+          test "$(docker wait "$(docker compose ps -aq createbucket)")" = 0
       - run: pnpm test
       - if: failure()
         run: cat server.log
