@@ -61,7 +61,7 @@ export function FileManagerHeader({ onCreateFolder, onUploadFiles }: FileManager
 
   return (
     <>
-      <div className="flex items-center justify-between border-b p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b p-4">
         <div className="flex items-center gap-2">
           <Button onClick={handleUploadClick}>
             <Upload className="mr-2 h-4 w-4" />

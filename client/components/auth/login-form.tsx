@@ -36,7 +36,7 @@ export function LoginForm() {
     setIsLoading(true)
     try {
       await login(values.email, values.password)
-      // No need to navigate here, the auth provider will handle it
+      // The auth provider opens /files once the token is stored
     } catch (error) {
       toast({
         variant: "destructive",

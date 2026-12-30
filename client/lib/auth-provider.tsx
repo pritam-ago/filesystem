@@ -81,6 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const data = await response.json()
       localStorage.setItem("token", data.token)
       setUser(data.user)
+      router.push("/files")
       return data
     } catch (error) {
       console.error("Login failed:", error)

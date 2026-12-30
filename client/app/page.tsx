@@ -24,7 +24,7 @@ export default function Welcome() {
                     Welcome to Folder Gumbo
                   </h1>
                   <p className="mx-auto max-w-[700px] text-gray-500 md:text-xl dark:text-gray-400">
-                    Your all-in-one solution for file management and organization. Store, share, and collaborate with ease.
+                    Upload files, sort them into folders, see image thumbnails and download a whole folder as a ZIP.
                   </p>
                 </div>
                 <div className="space-x-4">

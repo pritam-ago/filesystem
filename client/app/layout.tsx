@@ -10,8 +10,7 @@ const inter = Inter({ subsets: ["latin"] })
 
 export const metadata = {
   title: "Folder Gumbo",
-  description: "A modern file management system with authentication",
-    generator: 'v0.dev'
+  description: "Self-hosted file storage with folders, thumbnails and ZIP downloads",
 }
 
 export default function RootLayout({

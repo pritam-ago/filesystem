@@ -54,7 +54,8 @@ export class FileService {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const chunkSize = 5 * 1024 * 1024; // 5MB chunks
-      const totalChunks = Math.ceil(file.size / chunkSize);
+      // An empty file still needs one (empty) part, or S3 rejects the upload.
+      const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
       const parts: Array<{ ETag: string; PartNumber: number }> = [];
 
       // Initialize upload
@@ -343,4 +344,4 @@ export async function renameFile(key: string, newName: string) {
   }
 
   return response.json()
-} 
+} 
