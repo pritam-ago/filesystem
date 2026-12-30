@@ -6,12 +6,13 @@ export const metadata: Metadata = {
   description: "Manage your files and folders",
 }
 
-export default function FilesPage({
+export default async function FilesPage({
   params,
 }: {
-  params: { path?: string[] }
+  params: Promise<{ path?: string[] }>
 }) {
-  const path = params.path ? params.path.map(decodeURIComponent).join("/") : ""
+  const { path: segments = [] } = await params
+  const path = segments.map(decodeURIComponent).join("/")
 
   return <FileManager initialPath={path} />
 }

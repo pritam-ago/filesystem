@@ -132,7 +132,7 @@ export function FileManager({ initialPath = "" }: FileManagerProps) {
       toast({
         variant: "destructive",
         title: "Error",
-        description: "Failed to rename item. Please try again.",
+        description: error instanceof Error ? error.message : "Failed to rename item. Please try again.",
       })
     }
   }
@@ -140,8 +140,6 @@ export function FileManager({ initialPath = "" }: FileManagerProps) {
   return (
     <div className="flex h-full flex-col">
       <FileManagerHeader
-        currentPath={currentPath}
-        onNavigate={handleNavigate}
         onCreateFolder={handleCreateFolder}
         onUploadFiles={handleUploadFiles}
       />

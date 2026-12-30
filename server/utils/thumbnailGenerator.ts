@@ -4,7 +4,7 @@ import { Readable } from 'stream';
 import { writeFile, unlink } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { getFileStream, generateSignedUrl } from './s3Helpers.js';
 
 const THUMBNAIL_SIZE = 200; // Size in pixels for the thumbnail
@@ -43,7 +43,7 @@ async function generateImageThumbnail(fileStream: Readable): Promise<Buffer> {
 }
 
 async function generateVideoThumbnail(sourceUrl: string): Promise<Buffer> {
-  const tempOutputPath = join(tmpdir(), `${uuidv4()}-output.jpg`);
+  const tempOutputPath = join(tmpdir(), `${randomUUID()}-output.jpg`);
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -87,8 +87,8 @@ async function generateVideoThumbnail(sourceUrl: string): Promise<Buffer> {
 }
 
 async function generatePdfThumbnail(fileStream: Readable): Promise<Buffer> {
-  const tempInputPath = join(tmpdir(), `${uuidv4()}-input.pdf`);
-  const tempOutputPath = join(tmpdir(), `${uuidv4()}-output.jpg`);
+  const tempInputPath = join(tmpdir(), `${randomUUID()}-input.pdf`);
+  const tempOutputPath = join(tmpdir(), `${randomUUID()}-output.jpg`);
   
   try {
     // Write the PDF stream to a temporary file
