@@ -279,21 +279,12 @@ export const generateSignedUrl = async (Key: string): Promise<string> => {
 export const copyObject = async (sourceKey: string, destinationKey: string): Promise<void> => {
   const copyCommand = new CopyObjectCommand({
     Bucket: process.env.S3_BUCKET,
-    CopySource: `${process.env.S3_BUCKET}/${sourceKey}`,
+    // Sent as a header, so anything outside ASCII has to be encoded.
+    CopySource: `${process.env.S3_BUCKET}/${sourceKey.split('/').map(encodeURIComponent).join('/')}`,
     Key: destinationKey,
   });
 
   await s3.send(copyCommand);
-};
-
-export const listFolderObjects = async (folderKey: string): Promise<ListObjectsV2CommandOutput['Contents']> => {
-  const command = new ListObjectsV2Command({
-    Bucket: process.env.S3_BUCKET,
-    Prefix: folderKey,
-  });
-
-  const result = await s3.send(command);
-  return result.Contents;
 };
 
 export const getFileStream = async (Key: string): Promise<Readable> => {

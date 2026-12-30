@@ -8,7 +8,7 @@ import {
   deleteObject,
   generateSignedUrl,
   deleteFolder,
-  listFolderObjects,
+  listAllKeys,
   getFileStream,
   copyObject,
   createMultipartUpload,
@@ -28,8 +28,7 @@ import {
   UploadChunkRequest,
   CompleteUploadRequest
 } from '../types.js';
-import { ListObjectsV2Command } from '@aws-sdk/client-s3';
-import s3 from '../utils/s3Client.js';
+import { hasDotSegment } from '../utils/ownership.js';
 import { ensureThumbnail, deleteThumbnails, moveThumbnails } from '../utils/thumbnails.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -86,10 +85,6 @@ export const uploadFiles = async (req: UploadFilesRequest, res: Response): Promi
 export const createFolder = async (req: CreateFolderRequest, res: Response): Promise<void> => {
   const userId = req.user.userId;
   const { folderPath, currentFolder } = req.body;
-  
-  // Decode the folder path to prevent double encoding
-  const decodedFolderPath = decodeURIComponent(folderPath);
-  const folderPathFinal = currentFolder ? `${currentFolder}/${decodedFolderPath}` : `${decodedFolderPath}`;
 
   if (!folderPath) {
     res.status(400).json({ message: 'Folder path required' });
@@ -97,6 +92,8 @@ export const createFolder = async (req: CreateFolderRequest, res: Response): Pro
   }
   
   try {
+    // The browser sends the name as typed. Decoding it here broke "100% done".
+    const folderPathFinal = currentFolder ? `${currentFolder}/${folderPath}` : folderPath;
     const key = `users/${userId}/${folderPathFinal.replace(/\/?$/, '/')}`;
     await createEmptyFolder(key);
     res.status(201).json({ message: 'Folder created', key });
@@ -138,14 +135,16 @@ export const deleteFileOrFolder = async (req: DeleteRequest, res: Response): Pro
     return;
   }
 
-  const fullKey = key;
+  // A folder is a prefix. Without the slash, deleting 'trip' would also match
+  // everything in 'trip-photos'.
+  const fullKey = isFolder && !key.endsWith('/') ? `${key}/` : key;
   console.log('Full key for deletion:', fullKey);
 
   try {
     if (isFolder) {
       console.log('Deleting folder:', fullKey);
       await deleteFolder(fullKey);
-      await deleteThumbnails(fullKey.endsWith('/') ? fullKey : `${fullKey}/`);
+      await deleteThumbnails(fullKey);
       console.log('Folder deleted successfully:', fullKey);
       res.status(200).json({ message: 'Folder deleted' });
     } else {
@@ -186,6 +185,10 @@ export const renameFileOrFolder = async (req: RenameRequest, res: Response): Pro
     res.status(400).json({ message: 'Key and new name are required' });
     return;
   }
+  if (typeof newName !== 'string' || newName.includes('/') || hasDotSegment(newName)) {
+    res.status(400).json({ message: 'Invalid file or folder name' });
+    return;
+  }
 
   try {
     // Clean and normalize the key. Folder keys arrive with a trailing slash
@@ -203,37 +206,30 @@ export const renameFileOrFolder = async (req: RenameRequest, res: Response): Pro
     const sourceKey = isFolder ? `${parentPath}/${oldName}/` : `${parentPath}/${oldName}`;
     const destinationKey = isFolder ? `${parentPath}/${newName}/` : `${parentPath}/${newName}`;
 
+    // Renaming copies and then deletes, so an unchanged name would delete the
+    // file, and a name already in use would silently replace what is there.
+    const taken = await listAllKeys(destinationKey);
+    if (isFolder ? taken.length > 0 : taken.includes(destinationKey)) {
+      res.status(409).json({ message: 'Something with that name already exists here' });
+      return;
+    }
+
     if (isFolder) {
       // For folders, we need to copy all contents and then delete the old folder
-      const listCommand = new ListObjectsV2Command({
-        Bucket: process.env.S3_BUCKET,
-        Prefix: sourceKey,
-      });
-      
-      const listedObjects = await s3.send(listCommand);
-      
-      if (listedObjects.Contents) {
-        // Copy all objects to their new location
-        for (const obj of listedObjects.Contents) {
-          if (!obj.Key) continue;
-          
-          // Calculate the new key by replacing the old folder name with the new one
-          const newKey = obj.Key.replace(sourceKey, destinationKey);
-          await copyObject(obj.Key, newKey);
-        }
-        
-        // Delete all objects in the old folder
-        for (const obj of listedObjects.Contents) {
-          if (!obj.Key) continue;
-          await deleteObject(obj.Key);
-        }
+      const keys = await listAllKeys(sourceKey);
+
+      for (const oldKey of keys) {
+        await copyObject(oldKey, destinationKey + oldKey.slice(sourceKey.length));
+      }
+      for (const oldKey of keys) {
+        await deleteObject(oldKey);
       }
 
       // Previews live at thumbnails/<key>, so the whole subtree moves too.
       await moveThumbnails(sourceKey, destinationKey);
 
       // Create an empty folder marker in the new location if the folder was empty
-      if (!listedObjects.Contents || listedObjects.Contents.length === 0) {
+      if (keys.length === 0) {
         await createEmptyFolder(destinationKey);
       }
     } else {
@@ -275,8 +271,8 @@ export const downloadFolderAsZip = async (req: DownloadFolderRequest, res: Respo
   if (!folder.endsWith('/')) folder += '/';
   const fullFolderKey = `users/${userId}/${folder}`;
   try {
-    const objects = await listFolderObjects(fullFolderKey);
-    if (!objects || objects.length === 0) {
+    const keys = await listAllKeys(fullFolderKey);
+    if (keys.length === 0) {
       res.status(404).json({ message: 'No files found in folder' });
       return;
     }
@@ -296,13 +292,10 @@ export const downloadFolderAsZip = async (req: DownloadFolderRequest, res: Respo
 
     archive.pipe(res);
 
-    for (const obj of objects) {
-      if (!obj.Key || obj.Key.endsWith('/')) continue;
-      const stream = await getFileStream(obj.Key);
-      const fileName = obj.Key.split('/').pop();
-      if (fileName) {
-        archive.append(stream, { name: fileName });
-      }
+    for (const key of keys) {
+      if (key.endsWith('/')) continue;
+      // Keep the path inside the folder, or files that share a name collide.
+      archive.append(await getFileStream(key), { name: key.slice(fullFolderKey.length) });
     }
 
     archive.finalize();

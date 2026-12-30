@@ -1,6 +1,7 @@
 import express, { RequestHandler } from 'express';
 import multer from 'multer';
 import { authenticateToken } from '../middlewares/auth.middleware.js';
+import { rejectDotSegments, requireOwnKey } from '../utils/ownership.js';
 import {
   uploadFiles,
   createFolder,
@@ -28,18 +29,18 @@ const router = express.Router();
 const upload = multer({ dest: 'uploads/' });
 const chunkUpload = multer({ storage: multer.memoryStorage() });
 
-router.post('/upload', authenticateToken, upload.array('files'), uploadFiles as unknown as RequestHandler);
-router.post('/folder', authenticateToken, createFolder as unknown as RequestHandler);
-router.get('/list', authenticateToken, listFiles as unknown as RequestHandler);
-router.post('/delete', authenticateToken, deleteFileOrFolder as unknown as RequestHandler);
-router.get('/signed-url', authenticateToken, getSignedUrl as unknown as RequestHandler);
-router.post('/rename', authenticateToken, renameFileOrFolder as unknown as RequestHandler);
-router.get('/download/*', authenticateToken, downloadFolderAsZip as unknown as RequestHandler);
-router.get('/download-file', authenticateToken, downloadFile as unknown as RequestHandler);
+router.post('/upload', authenticateToken, upload.array('files'), rejectDotSegments, uploadFiles as unknown as RequestHandler);
+router.post('/folder', authenticateToken, rejectDotSegments, createFolder as unknown as RequestHandler);
+router.get('/list', authenticateToken, rejectDotSegments, listFiles as unknown as RequestHandler);
+router.post('/delete', authenticateToken, requireOwnKey, deleteFileOrFolder as unknown as RequestHandler);
+router.get('/signed-url', authenticateToken, requireOwnKey, getSignedUrl as unknown as RequestHandler);
+router.post('/rename', authenticateToken, requireOwnKey, renameFileOrFolder as unknown as RequestHandler);
+router.get('/download/*', authenticateToken, rejectDotSegments, downloadFolderAsZip as unknown as RequestHandler);
+router.get('/download-file', authenticateToken, requireOwnKey, downloadFile as unknown as RequestHandler);
 
 // Chunked upload routes
-router.post('/upload/initiate', authenticateToken, initiateUpload as unknown as RequestHandler);
-router.post('/upload/chunk', authenticateToken, chunkUpload.single('chunk'), uploadChunk as unknown as RequestHandler);
-router.post('/upload/complete', authenticateToken, completeUpload as unknown as RequestHandler);
+router.post('/upload/initiate', authenticateToken, rejectDotSegments, initiateUpload as unknown as RequestHandler);
+router.post('/upload/chunk', authenticateToken, chunkUpload.single('chunk'), requireOwnKey, uploadChunk as unknown as RequestHandler);
+router.post('/upload/complete', authenticateToken, requireOwnKey, completeUpload as unknown as RequestHandler);
 
-export default router; 
+export default router; 
