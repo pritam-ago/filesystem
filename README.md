@@ -1,319 +1,134 @@
-# Folder Gumbo 🗂️
+# Folder Gumbo
 
-A modern, full-stack file management system built with Next.js and Node.js. Store, organize, and share your files with an intuitive web interface and robust backend infrastructure.
+**Self-hosted file storage: sign in, upload, sort into folders, and download a whole
+folder as a ZIP.** A Next.js app and an Express API over any S3-compatible store.
 
-## ✨ Features
+[![CI](https://github.com/pritam-ago/filesystem/actions/workflows/ci.yml/badge.svg)](https://github.com/pritam-ago/filesystem/actions/workflows/ci.yml)
+[![License: ISC](https://img.shields.io/badge/license-ISC-blue)](LICENSE)
 
-### 🔐 Authentication & Security
+![A folder of files in grid view, with thumbnails for the images](docs/grid.png)
 
-- User registration and login system
-- JWT-based authentication
-- Secure file access with user isolation
-- Password hashing with bcrypt
+## What it does
 
-### 📁 File Management
+- **Separate accounts.** Each account sees and changes only its own files.
+- **Large uploads.** The browser sends files in 5 MB parts, using S3 multipart upload.
+- **Folders.** Create, rename, delete, or download one as a ZIP with its subfolders intact.
+- **Thumbnails** for images, plus videos if `ffmpeg` is installed on the server and PDFs
+  if `pdftoppm` is.
+- **Grid and list views**, on desktop and phone. Light or dark follows your system.
 
-- **Upload Files**: Drag & drop or click to upload multiple files
-- **Create Folders**: Organize your files in custom folder structures
-- **File Operations**:
-  - Rename files and folders
-  - Delete files and folders
-  - Download individual files
-  - Download folders as ZIP archives
-- **File Preview**: View file information and metadata
-- **Breadcrumb Navigation**: Easy folder navigation
+There is no hosted demo. It runs on your machine with Docker, no cloud account needed.
 
-### 🎨 User Interface
+## Run it
 
-- **Modern UI**: Built with Tailwind CSS and Radix UI components
-- **Responsive Design**: Works seamlessly on desktop and mobile devices
-- **Dark/Light Mode**: Toggle between themes
-- **Grid & List Views**: Choose your preferred file display mode
-- **Context Menus**: Right-click for quick actions
-- **Upload Progress**: Real-time upload progress indicators
-
-### 🚀 Performance & Scalability
-
-- **Chunked Uploads**: Handle large files efficiently
-- **AWS S3 Integration**: Scalable cloud storage
-- **Image Thumbnails**: Automatic thumbnail generation for images
-- **Optimized Loading**: Lazy loading and efficient file listing
-
-## 🛠️ Tech Stack
-
-### Frontend (Client)
-
-- **Framework**: Next.js 15 with React 19
-- **Styling**: Tailwind CSS with custom components
-- **UI Components**: Radix UI primitives
-- **State Management**: React Context API
-- **Forms**: React Hook Form with Zod validation
-- **Icons**: Lucide React
-- **Authentication**: Custom JWT implementation
-
-### Backend (Server)
-
-- **Runtime**: Node.js with TypeScript
-- **Framework**: Express.js
-- **Database**: MongoDB with Mongoose ODM
-- **File Storage**: any S3-compatible object store (MinIO locally, AWS S3 / R2 / Spaces in production)
-- **Authentication**: JWT with bcrypt password hashing
-- **File Processing**: Sharp for image processing, Archiver for ZIP creation
-- **Upload Handling**: Multer with chunked upload support
-
-### Infrastructure
-
-- **Object Storage**: S3-compatible — MinIO via Docker for local development, any S3 provider in production
-- **Database**: MongoDB — via Docker locally, MongoDB Atlas or self-hosted in production
-- **Deployment**: Railway (backend), Vercel (frontend)
-
-## 📦 Running locally
-
-From a clean clone to a working app: one `docker compose up`, then one
-`pnpm install && pnpm dev` per package. No AWS account and no MongoDB Atlas
-account required — object storage and the database both run in Docker.
-
-### Prerequisites
-
-| Tool | Version | Notes |
-| --- | --- | --- |
-| Node.js | 22 | Pinned in `.nvmrc`. Run `nvm use` if you have nvm. |
-| pnpm | 10.7+ | `corepack enable` then `corepack install` picks it up from `packageManager`. |
-| Docker | any recent | For MinIO (S3-compatible storage) and MongoDB. |
-
-There is no npm/yarn fallback: both packages have `pnpm-lock.yaml` committed and
-npm lockfiles are gitignored.
-
-### 1. Start the infrastructure
+You need Node.js 22 (see `.nvmrc`), pnpm 10.7 or newer (`corepack enable`), and Docker.
 
 ```bash
-docker compose up -d
+git clone https://github.com/pritam-ago/filesystem.git
+cd filesystem
+docker compose up -d        # storage on 9000, MongoDB on 27017
 ```
 
-This starts three things:
-
-| Service | Address | Purpose |
-| --- | --- | --- |
-| MinIO (S3 API) | http://127.0.0.1:9000 | Object storage the server reads and writes |
-| MinIO console | http://127.0.0.1:9001 | Web UI to browse the bucket — login `minioadmin` / `minioadmin` |
-| MongoDB | mongodb://127.0.0.1:27017 | Users and sessions |
-
-A one-shot `createbucket` container creates the `folder-gumbo` bucket and then
-exits — seeing it as `Exited (0)` in `docker compose ps` is success, not a failure.
-
-> **Already running mongod on 27017?** Start the stack on a different host port
-> and point `MONGODB_URI` at it:
-> ```bash
-> MONGO_PORT=27018 docker compose up -d
-> ```
-
-### 2. Configure the server
+**The API**, in one terminal:
 
 ```bash
 cd server
-cp .env.example .env
+sed "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env.example > .env
+pnpm install && pnpm dev    # http://localhost:3000
 ```
 
-The defaults in `.env.example` already point at the Docker services above. The
-only value you must supply is `JWT_SECRET`, which has no default — the server
-refuses to start without one:
+`JWT_SECRET` signs sign-in tokens and is the only value without a default. On Windows,
+copy `.env.example` to `.env` and paste in any long random string.
 
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-For reference, these are the values that point the server at local MinIO:
-
-```env
-S3_ENDPOINT=http://127.0.0.1:9000
-S3_REGION=us-east-1
-S3_BUCKET=folder-gumbo
-S3_ACCESS_KEY_ID=minioadmin
-S3_SECRET_ACCESS_KEY=minioadmin
-```
-
-The storage layer is provider-neutral — it speaks plain S3 protocol with
-path-style addressing. To use AWS S3, Cloudflare R2 or DigitalOcean Spaces
-instead, leave `S3_ENDPOINT` **empty** for AWS (the SDK resolves the regional
-endpoint itself) or set it to the provider's endpoint, then supply that
-provider's region, bucket and key pair. Nothing else changes.
-
-### 3. Configure the client
+**The web app**, in another:
 
 ```bash
 cd client
 cp .env.example .env.local
+pnpm install && pnpm dev    # http://localhost:5000
 ```
 
-The default is correct for local development:
+Open **http://localhost:5000** and sign up.
 
-```env
-NEXT_PUBLIC_API_BASE_URL=http://localhost:3000/api
-```
-
-### 4. Run both apps
-
-Two terminals, one command each:
-
-```bash
-# Terminal 1 — API on http://localhost:3000
-cd server && pnpm install && pnpm dev
-```
-
-```bash
-# Terminal 2 — web app on http://localhost:5000
-cd client && pnpm install && pnpm dev
-```
-
-Then open **http://localhost:5000** and sign up.
-
-### Expected ports
-
-| What | Port | Why it matters |
-| --- | --- | --- |
-| API server | 3000 | `PORT` in `server/.env` |
-| Web client | 5000 | Fixed by `next dev -p 5000`; must differ from the API port |
-| MinIO S3 API | 9000 | `S3_ENDPOINT` |
-| MinIO console | 9001 | Browsing the bucket |
-| MongoDB | 27017 | `MONGODB_URI` |
-
-The client and server **must not share a port**, and the client's origin must
-appear in the server's `CORS_ORIGINS` (it defaults to `http://localhost:5000`).
-If you move the client, update `CORS_ORIGINS` to match or every request will
-fail CORS.
-
-### Verifying it works
-
-A healthy server logs:
-
-```
-S3 configuration: { endpoint: 'http://127.0.0.1:9000', ... }
-Connected to MongoDB
-Server is running on http://localhost:3000
-Allowed CORS origins: http://localhost:5000
-S3 connection successful
-```
-
-Sign up in the web app, then check the MinIO console at
-http://127.0.0.1:9001 — a new `users/<your-id>/` prefix with `documents/`,
-`images/` and `videos/` folders confirms the whole chain is wired up.
-
-### Troubleshooting
+### If something goes wrong
 
 | Symptom | Cause |
 | --- | --- |
-| `Missing required environment variable(s): JWT_SECRET` | You skipped step 2. The server exits 1 rather than starting broken. |
-| `Failed to connect to MongoDB` then exit 1 | `docker compose up -d` not run, or `MONGODB_URI` points at the wrong port. |
-| `Missing required S3 environment variables` | `server/.env` missing or incomplete. |
-| Requests fail in the browser with a CORS error | The client is not being served from an origin in `CORS_ORIGINS`. |
-| `EADDRINUSE :::3000` | Something else holds the API port — often a previous `pnpm dev`. |
+| `Missing required environment variable(s): JWT_SECRET` | `server/.env` is missing or has no secret. |
+| `Failed to connect to MongoDB` | `docker compose up -d` was not run, or `MONGODB_URI` has the wrong port. |
+| Port 27017 is taken | `MONGO_PORT=27018 docker compose up -d`, then use 27018 in `MONGODB_URI`. |
+| CORS errors in the browser | The web app's address is not in `CORS_ORIGINS` in `server/.env`. |
+| `createbucket` shows `Exited (0)` | That is success. It creates the bucket and stops. |
 
-### Production build
+You can browse the raw objects at http://127.0.0.1:9001 (`rustfsadmin` / `rustfsadmin`).
+
+## How it works
+
+```mermaid
+flowchart LR
+  B[Browser<br>Next.js] -->|JWT + file parts| A[Express API]
+  A -->|accounts| M[(MongoDB)]
+  A -->|objects + thumbnails| S[(S3-compatible store)]
+```
+
+- **Storage is the source of truth.** Folders are key prefixes, so a file is
+  `users/<id>/documents/plan.txt`. MongoDB holds accounts only, never file records, so the
+  two cannot disagree.
+- **Ownership is checked on every key.** The API takes object keys from the browser, so it
+  refuses any key outside `users/<your id>/` before touching storage.
+- **Thumbnails mirror the file's key** under `thumbnails/`, and move or go away with it.
+- **S3 has no rename.** Renaming copies and then deletes. Renaming a big folder is slow, and
+  if it is interrupted it can leave files in both places.
+
+## API
+
+Every `/api/files` route needs `Authorization: Bearer <token>`.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /api/auth/signup` | create an account |
+| `POST /api/auth/login` | get a token, valid for 7 days |
+| `GET /api/auth/me` | the signed-in account |
+| `GET /api/files/list?prefix=` | folders and files at a path |
+| `POST /api/files/folder` | create a folder |
+| `POST /api/files/rename` | rename a file or folder |
+| `POST /api/files/delete` | delete a file or folder |
+| `POST /api/files/upload/initiate`, `/chunk`, `/complete` | upload in parts |
+| `POST /api/files/upload` | upload in one request (the web app does not use this) |
+| `GET /api/files/download-file?key=` | download a file |
+| `GET /api/files/download/<folder>` | download a folder as a ZIP |
+| `GET /api/files/signed-url?key=` | a direct link that works for 5 minutes |
+
+## Tests
+
+With Docker and the API running:
 
 ```bash
-cd server && pnpm build && pnpm start   # tsc -> dist/, then node dist/server.js
-cd client && pnpm build && pnpm start
+cd server && pnpm test
 ```
 
-The server honours the injected `PORT`, so it deploys to Railway or any
-similar host unchanged. Set every variable from `server/.env.example` in the
-host's dashboard, and set `CORS_ORIGINS` to the deployed client's URL.
-## 🚀 Usage
+They sign up two accounts and call the real API, storage and database. They cover one
+account trying to read, rename, overwrite and delete another's files, along with renames,
+ZIPs and awkward names. They leave their test accounts behind, so don't point them at a
+server you care about.
 
-### Getting Started
+## Deploying
 
-1. **Sign Up**: Create a new account with email and password
-2. **Login**: Access your personal file storage
-3. **Upload Files**: Drag and drop files or use the upload button
-4. **Organize**: Create folders to organize your files
-5. **Manage**: Use right-click context menus for file operations
+`pnpm build && pnpm start` in each folder. Set everything in `server/.env.example` on the
+API's host, put the web app's address in `CORS_ORIGINS`, and set `NEXT_PUBLIC_API_BASE_URL`
+when building the web app. For AWS S3, leave `S3_ENDPOINT` empty; for other providers, use
+theirs. Replace the storage passwords in `docker-compose.yml` if you use it beyond your own
+machine.
 
-### File Operations
+## What it doesn't do
 
-- **Upload**: Select files or drag them to the upload area
-- **Create Folder**: Click the "New Folder" button and enter a name
-- **Rename**: Right-click on a file/folder and select "Rename"
-- **Delete**: Right-click and select "Delete" (use with caution)
-- **Download**: Click the download icon or right-click and select "Download"
-- **Navigate**: Click on folders to navigate, use breadcrumbs to go back
+- Share files between accounts or by public link.
+- Search, move files between folders, or keep old versions.
+- Limit storage per account, or rate-limit sign-in attempts.
+- Reset a forgotten password or verify an email address.
 
-### Keyboard Shortcuts
+## License
 
-- `Ctrl/Cmd + A`: Select all files
-- `Delete`: Delete selected files
-- `F2`: Rename selected file/folder
-- `Enter`: Open folder or download file
-
-## 📁 Project Structure
-
-```
-filesystem/
-├── client/                 # Next.js frontend
-│   ├── app/               # App router pages
-│   ├── components/        # React components
-│   ├── lib/              # Utilities and services
-│   └── public/           # Static assets
-├── server/               # Express.js backend
-│   ├── controllers/      # Route controllers
-│   ├── middlewares/      # Express middlewares
-│   ├── models/          # MongoDB models
-│   ├── routes/          # API routes
-│   ├── utils/           # Utility functions
-│   └── workers/         # Background workers
-└── README.md
-```
-
-## 🔧 API Endpoints
-
-### Authentication
-
-- `POST /api/auth/signup` - User registration
-- `POST /api/auth/login` - User login
-- `GET /api/auth/me` - Get current user
-
-### File Management
-
-- `GET /api/files/list` - List files and folders
-- `POST /api/files/upload` - Upload files
-- `POST /api/files/folder` - Create folder
-- `POST /api/files/delete` - Delete file/folder
-- `POST /api/files/rename` - Rename file/folder
-- `GET /api/files/download/*` - Download folder as ZIP
-- `GET /api/files/download-file` - Download individual file
-- `GET /api/files/signed-url` - Get signed URL for file access
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📝 License
-
-This project is licensed under the ISC License - see the [LICENSE](LICENSE) file for details.
-
-## 🆘 Support
-
-If you encounter any issues or have questions:
-
-1. Check the [Issues](https://github.com/your-repo/issues) page
-2. Create a new issue with detailed information
-3. Contact the development team
-
-## 🔮 Roadmap
-
-- [ ] File sharing with public links
-- [ ] Collaborative editing
-- [ ] File versioning
-- [ ] Advanced search and filtering
-- [ ] Mobile app
-- [ ] Integration with cloud storage providers
-- [ ] Real-time collaboration features
-
----
-
-**Built with ❤️ using Next.js, Express.js, and MongoDB**
+ISC. See [LICENSE](LICENSE).
 
 Made by [Vikas Pritam (coldpacket)](https://www.vikaspritam.dev).
